@@ -145,7 +145,7 @@ U3 transcript tool ────────────────────�
 
 - [ ] Depends on: nothing. It can run in parallel with U1 and U2.
 - [ ] Files: `scripts/export-transcript.ts`, `test/export-transcript.test.ts`, `test/fixtures/session.jsonl`.
-- [ ] Why it is a script: the raw session file at `~/.claude/projects/-Users-itaysidis--t3-projects-hackeru-calculator/*.jsonl` is not fit to submit. On 2026-12-14 I measured this session's file and found:
+- [ ] Why it is a script: the raw session file at `~/.claude/projects/<project-folder>/*.jsonl` is not fit to submit. On 2026-12-14 I measured this session's file and found:
   - 17 `system-reminder` blocks
   - 3 copies of your email address
   - 6 account or organization UUID lines
