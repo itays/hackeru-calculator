@@ -23,8 +23,9 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@calc": ["../src/calculator.ts"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "../src/calculator.ts"]
 }
