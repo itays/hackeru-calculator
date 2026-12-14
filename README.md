@@ -105,7 +105,16 @@ I used Claude Code with Claude Opus 5.5, inside the T3 Code desktop app, togethe
 
 ### Independent review
 
-<!-- Filled in from the Sonnet review before packaging. -->
+Before packaging, a Claude Sonnet 5.5 subagent reviewed the full diff. It ran the tests and probed the code with its own inputs. It found no bugs in the calculator logic or the UI state. It found 5 bugs in the transcript exporter and 1 edge case in the core:
+
+- A long tool summary was cut to 100 characters before redaction, so a cut could leave part of an email address behind.
+- The username match missed other letter cases and names joined to other characters, such as `name_backup`.
+- Token-shaped secrets in tool output were not redacted.
+- A mention of the reminder tag in normal prose deleted the rest of that message.
+- A JSON line that was not an object crashed the exporter.
+- Input nested about 5,000 levels deep made `evaluate` throw a stack overflow instead of returning an error.
+
+The main session checked each finding against the code and fixed all six. Each fix has a test that fails on the old code. The fix for nesting returns the error "Expression is too long". The main session declined 3 suggestions. It did not redact my real name, because the submission is under my name. It did not add patterns for rarer ID formats, because none of them appear in these logs. It kept the rule that the exporter runs from the repository root, because outside the root it stops with an error and cannot leak anything.
 
 ### Transcript
 
