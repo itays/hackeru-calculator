@@ -1,0 +1,5 @@
+/dist/
+
+# Personal files that go into the submission ZIP but never into git.
+/TRANSCRIPT.txt
+/questionnaire.pdf
