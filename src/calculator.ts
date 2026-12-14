@@ -25,6 +25,7 @@ export function evaluate(input: string): Result {
     return { ok: true, value: evaluateExpr(parse(input)) };
   } catch (thrown) {
     if (thrown instanceof Failure) return { ok: false, error: thrown.error };
+    if (thrown instanceof RangeError) return { ok: false, error: { kind: 'parse', message: 'Expression is too long', at: 0 } };
     throw thrown;
   }
 }

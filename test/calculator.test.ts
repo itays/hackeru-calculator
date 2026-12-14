@@ -91,3 +91,15 @@ test('evaluate then format "0.1+0.2" prints 0.3', () => {
   assert.ok(result.ok);
   assert.equal(format(result.value), '0.3');
 });
+
+for (const [name, input] of [
+  ['deep parentheses', '('.repeat(100_000) + '1'],
+  ['a long unary chain', '-'.repeat(100_000) + '1'],
+]) {
+  test(`evaluate returns a parse error instead of throwing for ${name}`, () => {
+    assert.deepEqual(evaluate(input), {
+      ok: false,
+      error: { kind: 'parse', message: 'Expression is too long', at: 0 },
+    });
+  });
+}

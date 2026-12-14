@@ -26,6 +26,7 @@ type RawRecord = {
   type: string;
   timestamp?: string;
   isMeta?: boolean;
+  isCompactSummary?: boolean;
   message?: { content: string | Block[] };
   attachment?: { type: string; prompt?: string };
 };
@@ -46,7 +47,7 @@ const PREAMBLE = [
 ];
 
 const stripReminders = (text: string) =>
-  text.replace(/<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g, '').trim();
+  text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>|^<system-reminder>[\s\S]*/gm, '').trim();
 
 const tag = (text: string, name: string) =>
   text.match(new RegExp(`<${name}>([\\s\\S]*)</${name}>`))?.[1].trim();
@@ -61,7 +62,7 @@ function readRecords(file: string): RawRecord[] {
     }
   }
   return records
-    .filter((r) => r.timestamp)
+    .filter((r) => typeof r?.timestamp === 'string')
     .sort((a, b) => a.timestamp!.localeCompare(b.timestamp!));
 }
 
@@ -78,7 +79,7 @@ function summarize(input: Record<string, unknown>): string {
   for (const value of [input.description, input.file_path]) {
     if (typeof value === 'string') return value;
   }
-  const json = JSON.stringify(input);
+  const json = redact(JSON.stringify(input));
   return json.length > 100 ? `${json.slice(0, 100)}…` : json;
 }
 
@@ -113,7 +114,7 @@ function fromRecord(record: RawRecord): Entry[] {
     const { attachment } = record;
     return attachment?.type === 'queued_command' && attachment.prompt ? fromUserText(attachment.prompt) : [];
   }
-  if ((record.type !== 'user' && record.type !== 'assistant') || !record.message) return [];
+  if ((record.type !== 'user' && record.type !== 'assistant') || !record.message || record.isCompactSummary) return [];
   const { content } = record.message;
   if (record.isMeta) {
     const text = typeof content === 'string' ? content : content.map((b) => b.text ?? '').join('\n');
@@ -133,7 +134,7 @@ function withSubagents(entries: Entry[], subagentDir: string): Entry[] {
     .map((file) => {
       const records = readRecords(join(subagentDir, file));
       const metaFile = join(subagentDir, file.replace(/\.jsonl$/, '.meta.json'));
-      const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, 'utf8')) : {};
+      const meta = readMeta(metaFile);
       const entry: Entry = { kind: 'subagent', description: meta.description ?? file, entries: records.flatMap(fromRecord) };
       return { start: records[0]?.timestamp ?? '', toolUseId: meta.toolUseId, entry };
     })
@@ -145,6 +146,14 @@ function withSubagents(entries: Entry[], subagentDir: string): Entry[] {
     out.splice(nextPrompt < 0 ? out.length : nextPrompt, 0, entry);
   }
   return out;
+}
+
+function readMeta(file: string): { description?: string; toolUseId?: string } {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 function clip(text: string, max: number): string[] {
@@ -198,18 +207,26 @@ function render(entries: Entry[], labels: Labels): string[] {
 }
 
 const home = homedir();
+const user = basename(home);
+const literal = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+const sessionFolderName = (path: string) => path.replace(/[^A-Za-z0-9]/g, '-');
 
-const redact = (text: string) =>
-  text
-    .replaceAll(home, '~')
-    .replaceAll(home.replace(/[/.]/g, '-'), '~')
-    .replace(new RegExp(String.raw`\b${basename(home)}\b`, 'g'), '~')
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]')
-    .replaceAll('system-reminder', 'system reminder');
+const REDACTIONS: [RegExp, string][] = [
+  [literal(home), '~'],
+  [literal(sessionFolderName(home)), '~'],
+  ...(user.length >= 3 ? [[literal(user), '~'] as [RegExp, string]] : []),
+  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]'],
+  [/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]'],
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})/g, '[secret]'],
+  [/system-reminder/g, 'system reminder'],
+];
+
+function redact(text: string): string {
+  return REDACTIONS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);
+}
 
 const sessionDir =
-  process.argv[2] ?? join(home, '.claude', 'projects', process.cwd().replace(/[/.]/g, '-'));
+  process.argv[2] ?? join(home, '.claude', 'projects', sessionFolderName(process.cwd()));
 const sessionFiles = existsSync(sessionDir) ? readdirSync(sessionDir).filter((f) => f.endsWith('.jsonl')) : [];
 if (sessionFiles.length === 0) {
   console.error(`No Claude Code sessions (*.jsonl) found in ${sessionDir}`);

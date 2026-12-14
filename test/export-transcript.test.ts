@@ -95,6 +95,68 @@ test('replaces the home folder, its session-folder form and the username with ~'
   assert.ok(!result.stdout.includes(basename(home)));
 });
 
+function exportLines(lines: string[]) {
+  const dir = mkdtempSync(join(tmpdir(), 'transcript-lines-'));
+  writeFileSync(join(dir, 'lines.jsonl'), lines.join('\n') + '\n');
+  return exportTranscript(dir);
+}
+
+const at = (second: number) => `2026-01-05T10:00:${String(second).padStart(2, '0')}.000Z`;
+const userSays = (second: number, content: unknown) =>
+  JSON.stringify({ type: 'user', timestamp: at(second), message: { role: 'user', content } });
+const assistantCalls = (second: number, input: Record<string, unknown>) =>
+  JSON.stringify({
+    type: 'assistant',
+    timestamp: at(second),
+    message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_x', name: 'Grep', input }] },
+  });
+
+test('redacts before cutting a long tool summary, so no fragment survives', () => {
+  for (let pad = 80; pad <= 100; pad++) {
+    const result = exportLines([assistantCalls(1, { pattern: 'x'.repeat(pad) + ' bob.smith@gmail.com' })]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(!/bob|smith|gmail/.test(result.stdout), `pad ${pad}: ${result.stdout}`);
+  }
+});
+
+test('replaces the username in any letter case and next to other characters', () => {
+  const user = basename(homedir());
+  const result = exportLines([userSays(1, `${user.toUpperCase()} and ${user}_backup and /x/${user}2`)]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.toLowerCase().includes(user.toLowerCase()), result.stdout);
+});
+
+test('redacts token-shaped secrets', () => {
+  const token = 'ghp_' + 'a1B2c3D4e5'.repeat(4);
+  const result = exportLines([userSays(1, `GITHUB_TOKEN=${token} and AKIA${'ABCDEFGH12345678'}`)]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes(token) && !result.stdout.includes('AKIAABCDEFGH12345678'), result.stdout);
+  assert.ok(result.stdout.includes('GITHUB_TOKEN=[secret]'));
+});
+
+test('keeps prose that mentions the reminder tag mid-line', () => {
+  const result = exportLines([userSays(1, 'Reminders use <system-reminder> tags. Keep this sentence.')]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes('Keep this sentence.'), result.stdout);
+});
+
+test('skips JSON lines that are not records instead of crashing', () => {
+  const result = exportLines(['null', '42', '"text"', userSays(1, 'still here')]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes('still here'));
+});
+
+test('drops compaction summaries', () => {
+  const summary = JSON.stringify({
+    type: 'user',
+    timestamp: at(2),
+    isCompactSummary: true,
+    message: { role: 'user', content: 'COMPACT SUMMARY TEXT' },
+  });
+  const result = exportLines([userSays(1, 'hello'), summary]);
+  assert.ok(!result.stdout.includes('COMPACT SUMMARY TEXT'));
+});
+
 test('exits non-zero with a message when the directory has no sessions', () => {
   const missing = exportTranscript(join(tmpdir(), 'no-such-session-dir'));
   assert.notEqual(missing.status, 0);
