@@ -41,34 +41,36 @@ const failed = (checks: [boolean, string][]) => checks.filter(([bad]) => bad).ma
 
 // 1. The tree, the questionnaire, and a fresh transcript.
 const status = run('git', ['status', '--porcelain'], root);
+// The packager rewrites TRANSCRIPT.txt itself, so a stale committed copy does not count as a change.
+const changes = status.stdout.split('\n').filter((line) => line !== '' && line.slice(3) !== 'TRANSCRIPT.txt');
 const pdfHead = existsSync(pdfPath) ? readFileSync(pdfPath).subarray(0, 4).toString('latin1') : undefined;
 const sessionDir = process.env.TRANSCRIPT_SESSION_DIR;
 const exported = run(process.execPath, [join(import.meta.dirname, 'export-transcript.ts'), ...(sessionDir ? [sessionDir] : [])], root);
 if (exported.ok) writeFileSync(transcriptPath, exported.stdout);
 refuse(failed([
   [!status.ok, `git status failed (is this the repository root?): ${status.output}`],
-  [status.ok && status.stdout !== '', `the working tree has uncommitted or untracked changes; commit them first:\n${status.stdout.trimEnd()}`],
+  [status.ok && changes.length > 0, `the working tree has uncommitted or untracked changes; commit them first:\n${changes.join('\n')}`],
   [pdfHead === undefined, 'questionnaire.pdf is missing from the repository root'],
   [pdfHead !== undefined && pdfHead !== '%PDF', 'questionnaire.pdf is not a PDF (it does not start with %PDF)'],
   [!exported.ok, `exporting the transcript failed: ${exported.output}`],
   ...LEAKS.map(([what, pattern]): [boolean, string] => [exported.ok && pattern.test(exported.stdout), `TRANSCRIPT.txt contains ${what}`]),
 ]));
 
-// 2. Stage the committed tree plus the two personal files, then zip it.
+// 2. Stage the committed tree, put the fresh transcript and the questionnaire
+// over it (after extracting, so a committed copy cannot replace them), then zip it.
 const stage = join(work, 'stage');
 const tar = join(work, 'head.tar');
 mkdirSync(stage);
 mkdirSync(join(root, 'dist'), { recursive: true });
+const step = (label: string, cmd: string, args: string[], cwd: string) => {
+  const result = run(cmd, args, cwd);
+  refuse(failed([[!result.ok, `${label} failed: ${result.output}`]]));
+};
+step('git archive', 'git', ['archive', '--format=tar', '-o', tar, 'HEAD'], root);
+step('tar', 'tar', ['-xf', tar, '-C', stage], root);
 copyFileSync(transcriptPath, join(stage, 'TRANSCRIPT.txt'));
 copyFileSync(pdfPath, join(stage, 'questionnaire.pdf'));
-for (const [label, cmd, args, cwd] of [
-  ['git archive', 'git', ['archive', '--format=tar', '-o', tar, 'HEAD'], root],
-  ['tar', 'tar', ['-xf', tar, '-C', stage], root],
-  ['zip', 'zip', ['-r', '-X', '-q', zipPath, '.'], stage],
-] as const) {
-  const step = run(cmd, [...args], cwd);
-  refuse(failed([[!step.ok, `${label} failed: ${step.output}`]]));
-}
+step('zip', 'zip', ['-r', '-X', '-q', zipPath, '.'], stage);
 
 // 3. The size limit, the contents, and the tests and build from a clean unzip.
 const bytes = statSync(zipPath).size;
