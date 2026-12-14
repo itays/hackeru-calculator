@@ -5,7 +5,8 @@ Source: the "המשימה" section of https://ai-course-premium-exam.vercel.app/
 ## Status (2026-12-14)
 
 - Done: U1 `d9b3dfe`, U2a `06370a6`, U2b `f29c9f4` + `d2690b0` (chained results keep full precision), U3 `e04a072` + `4198a8f` (home paths become `~`).
-- Next: U4 README, independent review, U5 packager.
+- Done: U4 README `7492d3b`, independent review (Sonnet) `e1dac5c` + `d226001`, U5 packager `4479e02`.
+- Next (manual): save `questionnaire.pdf` in the repo root, run `npm run package`, email `dist/submission.zip`.
 - Changed from the first draft: the web app replaced the CLI (U2), and the transcript replaces the home folder and username with `~`.
 
 ## What the task asks for
