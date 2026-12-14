@@ -197,14 +197,19 @@ function render(entries: Entry[], labels: Labels): string[] {
   return out;
 }
 
+const home = homedir();
+
 const redact = (text: string) =>
   text
+    .replaceAll(home, '~')
+    .replaceAll(home.replace(/[/.]/g, '-'), '~')
+    .replace(new RegExp(String.raw`\b${basename(home)}\b`, 'g'), '~')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]')
     .replaceAll('system-reminder', 'system reminder');
 
 const sessionDir =
-  process.argv[2] ?? join(homedir(), '.claude', 'projects', process.cwd().replace(/[/.]/g, '-'));
+  process.argv[2] ?? join(home, '.claude', 'projects', process.cwd().replace(/[/.]/g, '-'));
 const sessionFiles = existsSync(sessionDir) ? readdirSync(sessionDir).filter((f) => f.endsWith('.jsonl')) : [];
 if (sessionFiles.length === 0) {
   console.error(`No Claude Code sessions (*.jsonl) found in ${sessionDir}`);

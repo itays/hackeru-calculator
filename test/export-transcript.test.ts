@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 
 const script = join(import.meta.dirname, '..', 'scripts', 'export-transcript.ts');
 const fixtures = join(import.meta.dirname, 'fixtures');
@@ -81,6 +81,18 @@ test('places the subagent transcript after the turn that launched it', () => {
 test('renders the subagent completion notification with its result', () => {
   before('[subagent finished: Agent "Check the math" finished]', '  | Math checked: 2 + 2 = 4');
   assert.ok(!out.includes('harness note'));
+});
+
+test('replaces the home folder, its session-folder form and the username with ~', () => {
+  const home = homedir();
+  const dir = mkdtempSync(join(tmpdir(), 'transcript-home-'));
+  const prompt = `Open ${home}/repo/a.ts and ${home.replace(/[/.]/g, '-')}--repo, user ${basename(home)}`;
+  const record = { type: 'user', timestamp: '2026-01-05T10:00:00.000Z', message: { role: 'user', content: prompt } };
+  writeFileSync(join(dir, 'home.jsonl'), JSON.stringify(record) + '\n');
+  const result = exportTranscript(dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes('Open ~/repo/a.ts and ~--repo, user ~'), result.stdout);
+  assert.ok(!result.stdout.includes(basename(home)));
 });
 
 test('exits non-zero with a message when the directory has no sessions', () => {
