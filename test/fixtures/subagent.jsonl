@@ -1,0 +1,2 @@
+{"type":"user","timestamp":"2026-01-05T10:00:10.000Z","message":{"role":"user","content":"Verify 2 + 2"},"isSidechain":true}
+{"type":"assistant","timestamp":"2026-01-05T10:00:11.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Verified: 2 + 2 = 4"}]}}
