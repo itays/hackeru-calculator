@@ -41,7 +41,7 @@ export function reduce(state: State, action: Action): State {
       if (state.mode !== "result") {
         return { mode: "editing", input: state.input + action.key }
       }
-      const start = OPERATORS.has(action.key) ? format(state.value) : ""
+      const start = OPERATORS.has(action.key) ? String(state.value) : ""
       return { mode: "editing", input: start + action.key }
     }
     case "backspace":

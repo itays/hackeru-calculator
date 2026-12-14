@@ -148,10 +148,16 @@ const cases: {
     expected: editing("-10-"),
   },
   {
-    name: "after = an operator continues from the formatted result",
-    from: result("0.1+0.2", 0.1 + 0.2),
+    name: "after = an operator continues from the unrounded result",
+    from: result("1/3", 1 / 3),
     actions: [press("*")],
-    expected: editing("0.3*"),
+    expected: editing(`${1 / 3}*`),
+  },
+  {
+    name: "chaining after = keeps full precision",
+    from: editing("1/3"),
+    actions: [equals, press("*"), press("3"), equals],
+    expected: result(`${1 / 3}*3`, 1),
   },
   {
     name: "after = backspace edits the expression",
